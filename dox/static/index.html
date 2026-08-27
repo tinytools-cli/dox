@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dox</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --border: #2a2f3a; --text: #e6e8ec; --muted: #8b93a3;
+    --accent: #5b8cff; --red: #ff6b6b; --yellow: #f5c451; --green: #4fd18b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 -apple-system, system-ui, sans-serif; }
+  header { padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0; margin-right: 8px; }
+  input, select, button, textarea { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; font: inherit; }
+  textarea { font-family: ui-monospace, monospace; font-size: 13px; width: 100%; resize: vertical; }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: white; }
+  #search { flex: 1; min-width: 160px; }
+  .modal-bg { position: fixed; inset: 0; background: #000a; display: none; align-items: flex-start; justify-content: center; padding: 40px 16px; overflow: auto; z-index: 10; }
+  .modal-bg.open { display: flex; }
+  .modal { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 20px; width: 100%; max-width: 560px; }
+  .modal h2 { margin-top: 0; font-size: 15px; }
+  .field { margin-bottom: 10px; display: flex; flex-direction: column; gap: 4px; }
+  .field label { font-size: 12px; color: var(--muted); }
+  .field input, .field select, .field textarea { width: 100%; }
+  .row { display: flex; gap: 10px; }
+  .row .field { flex: 1; }
+  .modal-actions { display: flex; justify-content: space-between; margin-top: 16px; }
+  .edit-actions { display: flex; gap: 8px; margin-bottom: 10px; }
+  .template-menu { position: absolute; z-index: 20; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 6px; box-shadow: 0 4px 16px #0008; }
+  .template-menu-item { padding: 6px 10px; cursor: pointer; font-size: 13px; border-radius: 4px; }
+  .template-menu-item:hover { background: var(--accent); color: white; }
+  main { display: flex; height: calc(100vh - 57px); }
+  #list { width: 320px; border-right: 1px solid var(--border); overflow-y: auto; flex-shrink: 0; }
+  .doc-row { padding: 10px 14px; border-bottom: 1px solid var(--border); cursor: pointer; }
+  .doc-row:hover { background: #ffffff08; }
+  .doc-row.active { background: #5b8cff1a; box-shadow: inset 3px 0 0 var(--accent); }
+  .doc-row .title { font-weight: 500; }
+  .doc-row .meta { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .badge { display: inline-block; padding: 1px 6px; border-radius: 999px; font-size: 11px; background: #ffffff1a; color: var(--muted); }
+  .snippet { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  #detail { flex: 1; overflow-y: auto; padding: 24px 32px; max-width: 900px; }
+  #empty { color: var(--muted); padding: 40px; }
+  .doc-header { border-bottom: 1px solid var(--border); padding-bottom: 14px; margin-bottom: 18px; }
+  .doc-header h2 { margin: 0 0 8px; font-size: 22px; }
+  .doc-meta-row { color: var(--muted); font-size: 12px; display: flex; gap: 14px; flex-wrap: wrap; }
+  #toc { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; margin-bottom: 18px; font-size: 13px; }
+  #toc a { color: var(--accent); text-decoration: none; display: block; padding: 2px 0; }
+  #toc a.h3 { padding-left: 14px; color: var(--muted); }
+  .rendered h1, .rendered h2, .rendered h3 { scroll-margin-top: 16px; }
+  .rendered h2 { border-bottom: 1px solid var(--border); padding-bottom: 6px; margin-top: 28px; }
+  .rendered code { background: #ffffff14; padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+  .rendered pre { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; overflow-x: auto; }
+  .rendered pre code { background: none; padding: 0; }
+  .rendered a { color: var(--accent); }
+  .rendered a.ticket-link { color: var(--green); font-weight: 500; text-decoration: none; }
+  .rendered a.ticket-link:hover { text-decoration: underline; }
+  .rendered ul, .rendered ol { padding-left: 22px; }
+  .rendered em.hint { color: var(--muted); }
+  #back-btn { display: none; margin-bottom: 10px; }
+
+  @media (max-width: 768px) {
+    header { padding: 12px; gap: 8px; }
+    #search { min-width: 100px; }
+    main { display: block; height: auto; }
+    #list, #detail { width: 100%; max-width: none; }
+    #list.hide-on-mobile { display: none; }
+    #detail.hide-on-mobile { display: none; }
+    #detail { padding: 16px; }
+    #back-btn { display: inline-block; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>dox</h1>
+  <input id="search" placeholder="search all docs..." />
+  <select id="f-project"><option value="">project: any</option></select>
+  <select id="f-type">
+    <option value="">type: any</option>
+    <option value="runbook">runbook</option>
+    <option value="architecture-decision">architecture-decision</option>
+    <option value="project-summary">project-summary</option>
+    <option value="retro">retro</option>
+    <option value="meeting-notes">meeting-notes</option>
+  </select>
+  <button id="reindex-btn">reindex</button>
+  <button class="primary" id="new-btn">+ new</button>
+</header>
+
+<main>
+  <div id="list"></div>
+  <div id="detail"><div id="empty">select a doc, or search across all of them</div></div>
+</main>
+
+<div class="modal-bg" id="modal-bg">
+  <div class="modal">
+    <h2>new doc</h2>
+    <div class="field"><label>title</label><input id="m-title" /></div>
+    <div class="row">
+      <div class="field"><label>type</label>
+        <select id="m-type">
+          <option value="" selected disabled>choose a type...</option>
+          <option value="runbook">runbook — how to do/fix a specific thing</option>
+          <option value="architecture-decision">architecture-decision — what was chosen, and why</option>
+          <option value="project-summary">project-summary — what shipped and what's still open</option>
+          <option value="retro">retro — what worked, what to change</option>
+          <option value="meeting-notes">meeting-notes — what was said and decided</option>
+        </select>
+      </div>
+      <div class="field"><label>project</label><select id="m-project"></select></div>
+    </div>
+    <div class="field"><label>tags</label><input id="m-tags" placeholder="comma,separated" /></div>
+    <div class="field"><label>body</label><textarea id="m-body" rows="10"></textarea></div>
+    <div class="modal-actions">
+      <button id="m-cancel">cancel</button>
+      <button class="primary" id="m-create">create</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let TIX_URL = 'http://127.0.0.1:8791'; // overwritten by /api/config on load -- see loadConfig()
+let docs = [];
+let activeId = null;
+let TEMPLATES = {};
+let editing = false;
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+async function loadFilters() {
+  const projSel = document.getElementById('f-project');
+  const seen = new Set();
+  const all = await (await fetch('/api/docs')).json();
+  for (const d of all) seen.add(d.project);
+  for (const p of [...seen].sort()) {
+    const opt = document.createElement('option');
+    opt.value = p; opt.textContent = p;
+    projSel.appendChild(opt);
+  }
+}
+
+async function loadTypesAndProjects() {
+  const meta = await (await fetch('/api/types')).json();
+  TEMPLATES = meta.templates;
+  const projects = await (await fetch('/api/projects')).json();
+  const sel = document.getElementById('m-project');
+  sel.innerHTML = projects.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join('');
+}
+
+async function loadConfig() {
+  const cfg = await (await fetch('/api/config')).json();
+  TIX_URL = cfg.tix_dashboard_url;
+}
+
+function openNewModal() {
+  document.getElementById('m-title').value = '';
+  document.getElementById('m-tags').value = '';
+  // No default type -- picking one is a real decision (what kind of doc is
+  // this?), not paperwork to skip past. The placeholder option is disabled,
+  // so this also resets any previous selection from a prior open.
+  document.getElementById('m-type').value = '';
+  document.getElementById('m-body').value = '';
+  document.getElementById('modal-bg').classList.add('open');
+}
+function closeNewModal() {
+  document.getElementById('modal-bg').classList.remove('open');
+}
+document.getElementById('new-btn').addEventListener('click', openNewModal);
+document.getElementById('m-cancel').addEventListener('click', closeNewModal);
+document.getElementById('modal-bg').addEventListener('click', (e) => { if (e.target.id === 'modal-bg') closeNewModal(); });
+document.getElementById('m-type').addEventListener('change', (e) => {
+  // Only replace the body if it's still exactly the previous type's untouched
+  // template -- don't clobber something the human already started writing.
+  const body = document.getElementById('m-body');
+  if (Object.values(TEMPLATES).includes(body.value.trim()) || !body.value.trim()) {
+    body.value = TEMPLATES[e.target.value] || '';
+  }
+});
+document.getElementById('m-create').addEventListener('click', async () => {
+  const title = document.getElementById('m-title').value.trim();
+  const type = document.getElementById('m-type').value;
+  if (!title) { alert('title is required'); return; }
+  if (!type) { alert('pick a type -- it decides which template and which sections this doc is expected to have'); return; }
+  const res = await fetch('/api/docs', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      title, type,
+      project: document.getElementById('m-project').value,
+      author: localStorage.getItem('dox-author') || promptForAuthor(),
+      tags: document.getElementById('m-tags').value.trim(),
+      body: document.getElementById('m-body').value,
+    }),
+  });
+  if (!res.ok) { alert('failed: ' + (await res.json()).detail); return; }
+  const d = await res.json();
+  closeNewModal();
+  await refresh();
+  openDoc(d.id);
+});
+function promptForAuthor() {
+  const name = prompt('Your name (remembered for next time):') || 'unknown';
+  localStorage.setItem('dox-author', name);
+  return name;
+}
+
+async function refresh() {
+  const q = document.getElementById('search').value.trim();
+  const params = new URLSearchParams();
+  const project = document.getElementById('f-project').value;
+  const type = document.getElementById('f-type').value;
+  if (project) params.set('project', project);
+  if (type) params.set('type', type);
+  if (q) params.set('q', q);
+  docs = await (await fetch('/api/docs?' + params)).json();
+  renderList();
+}
+
+function renderList() {
+  const list = document.getElementById('list');
+  if (!docs.length) { list.innerHTML = '<div style="padding:14px;color:var(--muted)">no docs</div>'; return; }
+  list.innerHTML = docs.map(d => `
+    <div class="doc-row ${d.id === activeId ? 'active' : ''}" data-id="${d.id}">
+      <div class="title">${escapeHtml(d.title)}</div>
+      <div class="meta">${escapeHtml(d.project)} · ${escapeHtml(d.type)} · @${escapeHtml(d.author)}</div>
+      ${d.snippet ? `<div class="snippet">${escapeHtml(d.snippet)}...</div>` : ''}
+    </div>
+  `).join('');
+  for (const row of list.querySelectorAll('.doc-row')) {
+    row.addEventListener('click', () => openDoc(parseInt(row.dataset.id)));
+  }
+}
+
+// Minimal markdown -> HTML. No external library, no build step, same
+// self-contained approach as tix's own dashboard. Covers the subset the
+// templates actually produce: headers, bold/italic, code (fenced + inline),
+// lists, links, paragraphs.
+function renderMarkdown(md) {
+  const lines = md.split('\n');
+  let html = '';
+  let inCode = false, codeBuf = [];
+  let inList = null; // 'ul' | 'ol' | null
+  let para = [];
+
+  function flushPara() {
+    if (para.length) { html += `<p>${inline(para.join(' '))}</p>`; para = []; }
+  }
+  function closeList() {
+    if (inList) { html += `</${inList}>`; inList = null; }
+  }
+  function inline(s) {
+    s = escapeHtml(s);
+    s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+    s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    s = s.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+    // Underscore italics too -- the section-hint placeholders use _like this_,
+    // and it's standard markdown regardless.
+    s = s.replace(/_([^_]+)_/g, '<em class="hint">$1</em>');
+    s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+    // Auto-link ticket keys like TI-59, NS-191, DOX-1 -- but not inside a URL/tag already.
+    s = s.replace(/\b([A-Z]{2,6}-\d+)\b/g, (m) =>
+      `<a class="ticket-link" href="${TIX_URL}/?ticket=${m}" target="_blank" rel="noopener">${m}</a>`);
+    return s;
+  }
+
+  for (const raw of lines) {
+    if (raw.trim().startsWith('```')) {
+      if (inCode) { html += `<pre><code>${escapeHtml(codeBuf.join('\n'))}</code></pre>`; codeBuf = []; inCode = false; }
+      else { flushPara(); closeList(); inCode = true; }
+      continue;
+    }
+    if (inCode) { codeBuf.push(raw); continue; }
+
+    const h = raw.match(/^(#{1,3})\s+(.*)$/);
+    if (h) {
+      flushPara(); closeList();
+      const level = h[1].length;
+      const id = h[2].toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+      html += `<h${level} id="${id}">${inline(h[2])}</h${level}>`;
+      continue;
+    }
+    const ul = raw.match(/^\s*[-*]\s+(.*)$/);
+    const ol = raw.match(/^\s*\d+\.\s+(.*)$/);
+    if (ul) {
+      flushPara();
+      if (inList !== 'ul') { closeList(); html += '<ul>'; inList = 'ul'; }
+      html += `<li>${inline(ul[1])}</li>`;
+      continue;
+    }
+    if (ol) {
+      flushPara();
+      if (inList !== 'ol') { closeList(); html += '<ol>'; inList = 'ol'; }
+      html += `<li>${inline(ol[1])}</li>`;
+      continue;
+    }
+    if (!raw.trim()) { flushPara(); closeList(); continue; }
+    para.push(raw.trim());
+  }
+  flushPara(); closeList();
+  return html;
+}
+
+function buildToc(md) {
+  const items = [];
+  for (const line of md.split('\n')) {
+    const h = line.match(/^(#{2,3})\s+(.*)$/);
+    if (h) {
+      const id = h[2].toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+      items.push({ level: h[1].length, text: h[2], id });
+    }
+  }
+  if (items.length < 2) return '';
+  return '<div id="toc">' + items.map(i =>
+    `<a href="#${i.id}" class="${i.level === 3 ? 'h3' : ''}">${escapeHtml(i.text)}</a>`
+  ).join('') + '</div>';
+}
+
+let currentDoc = null;
+
+async function openDoc(id) {
+  activeId = id;
+  editing = false;
+  renderList();
+  const d = await (await fetch('/api/docs/' + id)).json();
+  currentDoc = d;
+  renderDetail();
+  // Narrow screens (phones) only have room for one pane -- show the doc,
+  // hide the list, until "back" is tapped. Harmless on desktop: the class
+  // only does anything inside the max-width:768px media query.
+  document.getElementById('list').classList.add('hide-on-mobile');
+  document.getElementById('detail').classList.remove('hide-on-mobile');
+}
+
+function backToList() {
+  document.getElementById('list').classList.remove('hide-on-mobile');
+  document.getElementById('detail').classList.add('hide-on-mobile');
+}
+
+function renderDetail() {
+  const d = currentDoc;
+  const body = (d.content || '').replace(/^---\n[\s\S]*?\n---\n\n?/, ''); // strip frontmatter
+  const detail = document.getElementById('detail');
+  const header = `
+    <div class="doc-header">
+      <button id="back-btn" onclick="backToList()">&larr; back</button>
+      <h2>${escapeHtml(d.title)}</h2>
+      <div class="doc-meta-row">
+        <span class="badge">${escapeHtml(d.type)}</span>
+        <span>${escapeHtml(d.project)}</span>
+        <span>@${escapeHtml(d.author)}</span>
+        ${d.tags ? `<span>[${escapeHtml(d.tags)}]</span>` : ''}
+        ${d.epic_key ? `<span>epic: <a class="ticket-link" href="${TIX_URL}/?ticket=${d.epic_key}" target="_blank" rel="noopener">${d.epic_key}</a></span>` : ''}
+        <span>updated ${d.updated_at}</span>
+      </div>
+    </div>
+  `;
+  if (editing) {
+    detail.innerHTML = header + `
+      <div class="row">
+        <div class="field"><label>title</label><input id="edit-title" value="${escapeHtml(d.title)}" /></div>
+        <div class="field"><label>tags</label><input id="edit-tags" value="${escapeHtml(d.tags || '')}" /></div>
+      </div>
+      <div class="edit-actions">
+        <button class="primary" id="save-btn">save</button>
+        <button id="cancel-edit-btn">cancel</button>
+        <span style="color:var(--muted);font-size:12px;align-self:center">type "/" at the start of a line to insert the template</span>
+      </div>
+      <textarea id="edit-body" rows="24" style="position:relative">${escapeHtml(body)}</textarea>
+    `;
+    const ta = document.getElementById('edit-body');
+    ta.addEventListener('input', handleSlashTrigger);
+    ta.addEventListener('blur', () => setTimeout(hideTemplateMenu, 150));
+    document.getElementById('save-btn').addEventListener('click', saveEdit);
+    document.getElementById('cancel-edit-btn').addEventListener('click', () => { editing = false; renderDetail(); });
+    ta.focus();
+  } else {
+    detail.innerHTML = header + `
+      <div class="edit-actions"><button id="edit-btn">edit</button></div>
+      ${buildToc(body)}
+      <div class="rendered">${renderMarkdown(body)}</div>
+    `;
+    document.getElementById('edit-btn').addEventListener('click', () => { editing = true; renderDetail(); });
+  }
+}
+
+async function saveEdit() {
+  const body = document.getElementById('edit-body').value;
+  const title = document.getElementById('edit-title').value.trim();
+  const tags = document.getElementById('edit-tags').value.trim();
+  const res = await fetch('/api/docs/' + currentDoc.id, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body, title, tags }),
+  });
+  if (!res.ok) { alert('save failed: ' + (await res.json()).detail); return; }
+  currentDoc = await res.json();
+  currentDoc.content = null; // force a refetch of full content next render
+  editing = false;
+  await openDoc(currentDoc.id);
+  await refresh();
+}
+
+function handleSlashTrigger(e) {
+  const ta = e.target;
+  const pos = ta.selectionStart;
+  const beforeCursor = ta.value.slice(0, pos);
+  const onSlashLine = /(^|\n)\/$/.test(beforeCursor);
+  if (onSlashLine) showTemplateMenu(ta); else hideTemplateMenu();
+}
+function showTemplateMenu(ta) {
+  hideTemplateMenu();
+  const menu = document.createElement('div');
+  menu.className = 'template-menu';
+  menu.id = 'template-menu';
+  menu.innerHTML = `<div class="template-menu-item" id="insert-template">insert ${escapeHtml(currentDoc.type)} template</div>`;
+  const rect = ta.getBoundingClientRect();
+  menu.style.left = rect.left + 'px';
+  menu.style.top = (rect.top + 24) + 'px';
+  document.body.appendChild(menu);
+  document.getElementById('insert-template').addEventListener('mousedown', (e) => {
+    e.preventDefault();
+    const pos = ta.selectionStart;
+    const before = ta.value.slice(0, pos - 1); // drop the trigger "/"
+    const after = ta.value.slice(pos);
+    ta.value = before + TEMPLATES[currentDoc.type] + after;
+    hideTemplateMenu();
+    ta.focus();
+  });
+}
+function hideTemplateMenu() {
+  const m = document.getElementById('template-menu');
+  if (m) m.remove();
+}
+
+document.getElementById('search').addEventListener('input', debounce(refresh, 250));
+document.getElementById('f-project').addEventListener('change', refresh);
+document.getElementById('f-type').addEventListener('change', refresh);
+document.getElementById('reindex-btn').addEventListener('click', async () => {
+  await fetch('/api/reindex', { method: 'POST' });
+  await refresh();
+});
+
+function debounce(fn, ms) {
+  let t;
+  return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
+}
+
+loadFilters().then(refresh);
+loadTypesAndProjects();
+loadConfig();
+</script>
+</body>
+</html>
