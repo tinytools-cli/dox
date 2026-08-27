@@ -1,3 +1,5 @@
+<img src="docs/logo.jpg" alt="dox" width="96">
+
 # dox
 
 Agent-speed CLI + dashboard for markdown docs -- [tix](https://github.com/tinytools-cli/tix)'s
